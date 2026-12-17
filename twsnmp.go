@@ -42,6 +42,8 @@ type Twsnmp struct {
 	db      *bbolt.DB
 	Sites   sync.Map
 	api     sync.Map
+	proxies sync.Map
+	proxyMu sync.Mutex
 	updater *updateManager
 }
 
@@ -81,6 +83,7 @@ func (t *Twsnmp) ApplyUpdate() error {
 }
 
 func (t *Twsnmp) close() {
+	t.closeAllProxies()
 	if t.db != nil {
 		_ = t.db.Close()
 		t.db = nil
@@ -129,6 +132,7 @@ func (t *Twsnmp) UpdateSite(id, name, url, user, password, siteType string) {
 		Type:     siteType,
 	}
 	t.Sites.Store(id, s)
+	t.closeProxy(id)
 	t.api.Delete(id)
 	t.api.Store(id, &Api{
 		Id:   id,
@@ -149,6 +153,7 @@ func (t *Twsnmp) UpdateSite(id, name, url, user, password, siteType string) {
 // DeleteSite は Siteを削除します
 func (t *Twsnmp) DeleteSite(id string) {
 	t.Sites.Delete(id)
+	t.closeProxy(id)
 	t.api.Delete(id)
 	t.db.Update(func(tx *bbolt.Tx) error {
 		b := tx.Bucket([]byte("twsnmp"))
@@ -217,6 +222,7 @@ func (t *Twsnmp) OpenSiteMap(id string) bool {
 		}
 	}
 	u.RawQuery = q.Encode()
+	openURL := t.resolveSiteMapURL(s.Id, u)
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  title,
@@ -225,7 +231,7 @@ func (t *Twsnmp) OpenSiteMap(id string) bool {
 		Mac: application.MacWindow{
 			Backdrop: application.MacBackdropTranslucent,
 		},
-		URL: u.String(),
+		URL: openURL,
 	})
 	return true
 }
