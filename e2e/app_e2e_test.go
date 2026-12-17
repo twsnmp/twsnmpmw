@@ -283,14 +283,14 @@ func TestE2E_ConfigMapStylePresetsAndValidation(t *testing.T) {
 
 func TestE2E_UpdaterUI(t *testing.T) {
 	var currentBody atomic.Value
-	currentBody.Store("E2E release notes for v0.1.1 (startup)")
+	currentBody.Store("E2E release notes for v0.2.1 (startup)")
 	dummyDigest := fmt.Sprintf("%x", sha256.Sum256([]byte("dummy-release-artifact")))
 
 	var serverURL string
 	mockGitHub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/twsnmp/twsnmpmw/releases/latest":
-			tag := "v0.1.1"
+			tag := "v0.2.1"
 			body := currentBody.Load().(string)
 			payload := map[string]any{
 				"tag_name": tag,
@@ -330,28 +330,28 @@ func TestE2E_UpdaterUI(t *testing.T) {
 		"selector": "div.fixed.bottom-0 button:nth-of-type(4)",
 	})
 
-	// 3. Verify initial version v0.1.0, detected update v0.1.1, and apply button appear.
+	// 3. Verify initial version v0.2.0, detected update v0.2.1, and apply button appear.
 	waitUntil(t, 5*time.Second, func() bool {
 		sec, err := mcp.callTool("dom_html", map[string]any{
 			"selector": `[data-testid="updater-section"]`,
 		})
-		if err != nil || !strings.Contains(sec, "v0.1.1") || !strings.Contains(sec, "E2E release notes for v0.1.1 (startup)") {
+		if err != nil || !strings.Contains(sec, "v0.2.1") || !strings.Contains(sec, "E2E release notes for v0.2.1 (startup)") {
 			return false
 		}
 		ver, err := mcp.callTool("dom_html", map[string]any{
 			"selector": `[data-testid="app-version"]`,
 		})
-		if err != nil || !strings.Contains(ver, "v0.1.0") {
+		if err != nil || !strings.Contains(ver, "v0.2.0") {
 			return false
 		}
 		btn, err := mcp.callTool("dom_html", map[string]any{
 			"selector": `[data-testid="apply-update-btn"]`,
 		})
 		return err == nil && strings.Contains(btn, "アップデートを実施")
-	}, "updater section did not render v0.1.0 version info and v0.1.1 update prompt")
+	}, "updater section did not render v0.2.0 version info and v0.2.1 update prompt")
 
 	// 4. Refresh release details and verify manual check button updates UI and backend state.
-	currentBody.Store("E2E release notes for v0.1.1 (manual)")
+	currentBody.Store("E2E release notes for v0.2.1 (manual)")
 	mcp.mustCallTool(t, "mouse_click", map[string]any{
 		"selector": `[data-testid="check-update-btn"]`,
 	})
@@ -360,8 +360,8 @@ func TestE2E_UpdaterUI(t *testing.T) {
 		sec, err := mcp.callTool("dom_html", map[string]any{
 			"selector": `[data-testid="updater-section"]`,
 		})
-		return err == nil && strings.Contains(sec, "E2E release notes for v0.1.1 (manual)")
-	}, "manual check button did not refresh release info for v0.1.1")
+		return err == nil && strings.Contains(sec, "E2E release notes for v0.2.1 (manual)")
+	}, "manual check button did not refresh release info for v0.2.1")
 
 	stateRaw := mcp.mustCallTool(t, "call_bound_method", map[string]any{
 		"name": "main.Twsnmp.GetUpdateState",
@@ -374,7 +374,7 @@ func TestE2E_UpdaterUI(t *testing.T) {
 	if err := json.Unmarshal([]byte(stateRaw), &state); err != nil {
 		t.Fatalf("failed to unmarshal GetUpdateState: %v", err)
 	}
-	if state.State != "available" || !state.UpdateAvailable || state.LatestVersion != "v0.1.1" {
+	if state.State != "available" || !state.UpdateAvailable || state.LatestVersion != "v0.2.1" {
 		t.Fatalf("unexpected GetUpdateState result: %+v", state)
 	}
 
@@ -388,7 +388,7 @@ func TestE2E_UpdaterUI(t *testing.T) {
 	if err := json.Unmarshal([]byte(verRaw), &ver); err != nil {
 		t.Fatalf("failed to unmarshal GetVersion: %v", err)
 	}
-	if ver.Version != "v0.1.0" || ver.Platform == "" {
+	if ver.Version != "v0.2.0" || ver.Platform == "" {
 		t.Fatalf("unexpected GetVersion result: %+v", ver)
 	}
 }

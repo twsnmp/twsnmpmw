@@ -17,7 +17,7 @@ var assets embed.FS
 var icon []byte
 
 var app *application.App
-var version = "v0.1.0"
+var version = "v0.2.0"
 var commit = ""
 
 func main() {

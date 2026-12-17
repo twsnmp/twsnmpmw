@@ -27,7 +27,7 @@ done
 if [ $# -ge 1 ] && [ -n "$1" ]; then
   VERSION="$1"
 else
-  VERSION=$(git describe --tags --exact-match 2>/dev/null || git describe --tags --abbrev=0 2>/dev/null || echo "v0.1.0")
+  VERSION=$(git describe --tags --exact-match 2>/dev/null || git describe --tags --abbrev=0 2>/dev/null || echo "v0.2.0")
 fi
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 CLEAN_VERSION="${VERSION#v}"
