@@ -1,5 +1,5 @@
 import 'flowbite';
-import { createSignal, onMount, For, Component } from 'solid-js';
+import { createSignal, onMount, onCleanup, For, Component } from 'solid-js';
 import { Site } from "../bindings/github.com/twsnmp/twsnmpmw"
 import { GetSites, DeleteSite, OpenSiteMap } from "../bindings/github.com/twsnmp/twsnmpmw/twsnmp"
 import StateIcon from './StateIcon';
@@ -15,8 +15,11 @@ const List: Component<Props> = (props: Props) => {
     const l = await GetSites() as any;
     setSites(l);
   }
-  Events.On("update", () => {
+  const offUpdate = Events.On("update", () => {
     refresh();
+  });
+  onCleanup(() => {
+    offUpdate();
   });
   onMount(() => {
     refresh();

@@ -363,29 +363,35 @@ func (t *Twsnmp) checkSiteState() chan bool {
 				log.Println("check site")
 				t.Sites.Range(func(k, v any) bool {
 					if s, ok := v.(*Site); ok {
-						av, ok := t.api.Load(s.Id)
-						if !ok {
-							return true
-						}
-						a, ok := av.(*Api)
-						if !ok {
-							return true
-						}
-						if a.Token == "" {
-							if !a.login(s.User, s.Password) {
-								a.State = "unknown"
-								return true
-							}
-						}
-						a.GetState()
+						t.checkOneSite(s)
 					}
-					app.Event.Emit("update")
+					if app != nil {
+						app.Event.Emit("update")
+					}
 					return true
 				})
 			}
 		}
 	}()
 	return stop
+}
+
+func (t *Twsnmp) checkOneSite(s *Site) {
+	av, ok := t.api.Load(s.Id)
+	if !ok {
+		return
+	}
+	a, ok := av.(*Api)
+	if !ok {
+		return
+	}
+	if a.Token == "" {
+		if !a.login(s.User, s.Password) {
+			a.State = "unknown"
+			return
+		}
+	}
+	a.GetState()
 }
 
 var insecureTransport = &http.Transport{
@@ -416,9 +422,13 @@ func (a *Api) login(user, password string) bool {
 		return a.loginFC(user, password)
 	default:
 		// 自動判別: まず NEO を試行、失敗時に FC を試行
-		if a.loginNeo(user, password) {
+		ok, networkErr := a.loginNeoWithStatus(user, password)
+		if ok {
 			a.Type = "neo"
 			return true
+		}
+		if networkErr {
+			return false
 		}
 		if a.loginFC(user, password) {
 			a.Type = "fc"
@@ -429,44 +439,49 @@ func (a *Api) login(user, password string) bool {
 }
 
 func (a *Api) loginNeo(user, password string) bool {
+	ok, _ := a.loginNeoWithStatus(user, password)
+	return ok
+}
+
+func (a *Api) loginNeoWithStatus(user, password string) (bool, bool) {
 	p := neoLoginParam{User: user, Password: password}
 	j, err := json.Marshal(&p)
 	if err != nil {
 		log.Println(err)
-		return false
+		return false, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	req, err := http.NewRequest(http.MethodPost, a.Url+"/api/login", bytes.NewBuffer(j))
 	if err != nil {
 		log.Println(err)
-		return false
+		return false, false
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := insecureClient.Do(req.WithContext(ctx))
 	if err != nil {
 		log.Println(err)
-		return false
+		return false, true
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false
+		return false, false
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		log.Println(err)
-		return false
+		return false, false
 	}
 	var r loginResp
 	if err := json.Unmarshal(body, &r); err != nil {
 		log.Println(err)
-		return false
+		return false, false
 	}
 	if r.Token == "" {
-		return false
+		return false, false
 	}
 	a.Token = r.Token
-	return true
+	return true, false
 }
 
 func (a *Api) loginFC(user, password string) bool {
@@ -521,12 +536,14 @@ func (a *Api) GetState() {
 	req, err := http.NewRequest(http.MethodGet, a.Url+"/api/nodes", nil)
 	if err != nil {
 		log.Println(err)
+		a.State = "unknown"
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+a.Token)
 	resp, err := insecureClient.Do(req.WithContext(ctx))
 	if err != nil {
 		log.Println(err)
+		a.State = "unknown"
 		return
 	}
 	defer resp.Body.Close()
@@ -541,16 +558,19 @@ func (a *Api) GetState() {
 	}
 	if resp.ContentLength > 1024*64*1024 {
 		log.Printf("size over %d", resp.ContentLength)
+		a.State = "unknown"
 		return
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		log.Println(err)
+		a.State = "unknown"
 		return
 	}
 	var nodes []nodeEnt
 	if err := json.Unmarshal(body, &nodes); err != nil {
 		log.Println(err)
+		a.State = "unknown"
 		return
 	}
 	a.State = "unknown"
